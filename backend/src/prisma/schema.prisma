@@ -1,0 +1,64 @@
+// ─── Prisma Schema for Home Poker Platform ────────────────────
+// Defines User accounts, chip balances, and an auditable Transaction log.
+// Uses SQLite for local development — swap to PostgreSQL for production.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Note on Enums ─────────────────────────────────────────────
+// SQLite does not support native enums. We use String fields instead,
+// with validation enforced at the application layer.
+//
+// Role values: "PLAYER", "ADMIN"
+// TransactionType values: "ADD", "REMOVE"
+
+// ─── User Model ────────────────────────────────────────────────
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  email        String   @unique
+  passwordHash String
+  role         String   @default("PLAYER")
+  chipBalance  Int      @default(0)
+  avatarUrl    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations: transactions where this user was the admin performing the action
+  adminTransactions  Transaction[] @relation("AdminTransactions")
+  // Relations: transactions where this user was the player receiving/losing chips
+  playerTransactions Transaction[] @relation("PlayerTransactions")
+
+  @@map("users")
+}
+
+// ─── Transaction Log ───────────────────────────────────────────
+// Every chip addition or removal is logged for a complete audit trail.
+model Transaction {
+  id            String   @id @default(cuid())
+  type          String   // "ADD" or "REMOVE"
+  amount        Int
+  balanceBefore Int
+  balanceAfter  Int
+  note          String?
+  createdAt     DateTime @default(now())
+
+  // The admin who authorized the transaction
+  adminId String
+  admin   User   @relation("AdminTransactions", fields: [adminId], references: [id])
+
+  // The player whose balance was modified
+  playerId String
+  player   User   @relation("PlayerTransactions", fields: [playerId], references: [id])
+
+  @@index([playerId])
+  @@index([adminId])
+  @@index([createdAt])
+  @@map("transactions")
+}
